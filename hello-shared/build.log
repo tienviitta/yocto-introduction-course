@@ -1,0 +1,12 @@
+CROSS_COMPILE=aarch64-linux-gnu-
+aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+Copyright (C) 2023 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+rm -f message.o libmessage.so main.o hello
+aarch64-linux-gnu-gcc -fPIC -c message.c -o message.o
+aarch64-linux-gnu-gcc -shared message.o -o libmessage.so
+aarch64-linux-gnu-gcc -c main.c -o main.o
+aarch64-linux-gnu-gcc main.o -L. -lmessage -Wl,-rpath,'$ORIGIN' -o hello
+Build exit status: 0
