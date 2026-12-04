@@ -2,9 +2,9 @@ $ export CROSS_COMPILE=aarch64-linux-gnu-
 $ make clean
 rm -f message.o libmessage.so main.o hello
 $ make
+aarch64-linux-gnu-gcc -c main.c -o main.o
 aarch64-linux-gnu-gcc -fPIC -c message.c -o message.o
 aarch64-linux-gnu-gcc -shared message.o -o libmessage.so
-aarch64-linux-gnu-gcc -c main.c -o main.o
 aarch64-linux-gnu-gcc main.o -L. -lmessage -Wl,-rpath,'$ORIGIN' -o hello
 $ file hello libmessage.so
 hello:         ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=2de6154cb677327d89b2013741fef8e349f1ff24, for GNU/Linux 3.7.0, not stripped

@@ -1,0 +1,10 @@
+cd hello-shared
+export CROSS_COMPILE=aarch64-linux-gnu-
+make clean
+make
+file hello libmessage.so
+${CROSS_COMPILE}readelf -d hello | grep -E 'NEEDED|RUNPATH|RPATH'
+${CROSS_COMPILE}readelf -Ws hello | grep print_message
+${CROSS_COMPILE}readelf -Ws libmessage.so | grep print_message
+${CROSS_COMPILE}readelf -Ws libmessage.so | grep -E 'puts|printf'
+${CROSS_COMPILE}readelf -d libmessage.so | grep NEEDED
