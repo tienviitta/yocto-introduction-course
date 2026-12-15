@@ -61,8 +61,8 @@ Read `doc/board/broadcom/raspberrypi.rst` in the source tree.
     - the Pi 4's chip (BCM2711) has Cortex-A72 cores, which implement ARMv8-A and can run 64-bit
     - 32-bit is a compatibility option (rpi_4_32b_defconfig)
 - Write down the **`defconfig` name** for your model.
-    * rpi_4_defconfig
-    - Raspberry Pi 4b
+    - `rpi_arm64_defconfig` (the 64-bit Pi 4B option I used; the doc also lists `rpi_4_defconfig`, see Task 1.4)
+    - Raspberry Pi 4B
 
 **Task 1.3 — Install the toolchain.**
 Read `doc/build/gcc.rst` and follow the instructions for *your* Linux
@@ -92,6 +92,7 @@ distribution and the cross-compiler for *your* architecture.
   - `build/u-boot.bin` (939472 bytes)
   - `build/arch/arm/dts/bcm2711-rpi-4-b.dtb` (40888 bytes)
 - *Version*: the source tree is `v2026.07`, not `v2024.10` from the answer key, so the banner will say 2026.07. I haven't confirmed the banner from the binary yet.
+- *Question (DTB naming):* the pattern is `<soc>-rpi-<model>-<revision>.dtb`. The SoC prefix changes with the chip (`bcm2711` for Pi 4, `bcm2836` for Pi 2), `rpi` marks the Raspberry Pi boards, `<model>` is the model number, and `<revision>` is the board revision letter (`b`). For a Raspberry Pi 2 Model B the file is `bcm2836-rpi-2-b.dtb`.
 
 ## 💾 Part 2 — Prepare Binaries and Flash the SD Card
 
@@ -108,6 +109,7 @@ distribution and the cross-compiler for *your* architecture.
   - `boot/start4.elf` and `boot/fixup4.dat` (Pi 4; `start.elf`/`fixup.dat` are for Pi 1/2/3)
   - `boot/overlays/disable-bt.dtbo` → `overlays/`
 - Skipped `boot/bootcode.bin`: the Pi 4 loads its first-stage bootloader from the EEPROM, so it's not needed on the card.
+- *Question (why `start*.elf` differs):* the GPU firmware is built for each SoC's VideoCore hardware. The Pi 4 (BCM2711) uses a different GPU from the Pi 1/2/3, so its firmware has a different file name (`start4.elf`/`fixup4.dat`). The `fixup` file matches its `start` file and patches it for the board's memory layout.
 
 **Task 2.3 — Write a minimal `config.txt`.**
 - Wrote `work/rpi4-boot/config.txt`:
