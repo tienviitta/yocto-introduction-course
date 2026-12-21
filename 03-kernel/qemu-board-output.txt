@@ -1,0 +1,4 @@
+== peva initramfs ==
+Linux (none) 7.4.0-rc7-v8-peva+ #1 SMP PREEMPT_DYNAMIC Mon Dec 21 11:38:21 UTC 2026 aarch64 GNU/Linux
+Linux version 7.4.0-rc7-v8-peva+ (peva@6b462ecb7a01) (aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT_DYNAMIC Mon Dec 21 11:38:21 UTC 2026
+console=ttyAMA0 rdinit=/init

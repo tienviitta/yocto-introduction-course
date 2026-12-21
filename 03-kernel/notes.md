@@ -4,7 +4,7 @@ Homework — The Linux Kernel
 
 The goal: build your own Linux kernel for the Raspberry Pi 4, boot it on the board, and prove the running kernel is the one you compiled.
 
-**Status: not finished.** The kernel is built and deployed, but the board does not reach a shell yet (see "Open issue" at the end).
+**Status:** the QEMU route is complete (kernel boots to a shell and prints the required outputs; see Step 9). The Raspberry Pi 4 route is not finished: the board does not reach a shell yet (see "Open issue").
 
 ## Step 0 — Branch
 
@@ -186,17 +186,61 @@ Attempt D is the important one. The kernel boots and logs, and the early console
 
 **Result:** not finished. No shell prompt, so `uname -a`, `/proc/version` and `/proc/cmdline` are not captured yet.
 
+## Step 9 — QEMU route: boot to a shell (complete)
+
+**What:** boot the same kernel (`Image`, sha256 `3493b417...cb0c8`) and the busybox initramfs in QEMU's `virt` machine, and capture the serial log.
+**Why:** the homework allows QEMU when no working board is available. The `virt` machine has a PL011 at `0x09000000` that Linux names `ttyAMA0`, so the console works without the Pi's pin problem. This proves the kernel, initramfs and command line work end to end.
+
+**Changes:**
+- Added `qemu-system-arm` to `docker/Dockerfile` (outside the course repo) and rebuilt `yocto-build:24.04`. QEMU is version 8.2.2.
+- `-nic none` is needed: without it, QEMU looks for the `efi-virtio.rom` network ROM, which is not in the image. This disables the virtual network card; the boot does not need it.
+
+```bash
+docker run --rm -v /home/peva/yocto-course/work:/work yocto-build:24.04 bash -c \
+  'cd /work && timeout 120 qemu-system-aarch64 -M virt -cpu cortex-a72 -smp 4 -m 1G \
+   -nographic -nic none -kernel linux/arch/arm64/boot/Image \
+   -initrd initramfs.cpio.gz -append "console=ttyAMA0 rdinit=/init" > /work/qemu-boot.log 2>&1 </dev/null'
+```
+
+`timeout` stops QEMU after 120 seconds. The exit code 124 is expected: the shell waits for input, so QEMU never exits by itself.
+
+**Result:** the kernel boots and runs `/init`. The shell output is in `03-kernel/qemu-board-output.txt` (copied from the log):
+
+```text
+== peva initramfs ==
+Linux (none) 7.4.0-rc7-v8-peva+ #1 SMP PREEMPT_DYNAMIC Mon Dec 21 11:38:21 UTC 2026 aarch64 GNU/Linux
+Linux version 7.4.0-rc7-v8-peva+ (peva@6b462ecb7a01) (aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT_DYNAMIC Mon Dec 21 11:38:21 UTC 2026
+console=ttyAMA0 rdinit=/init
+```
+
+- `uname -a` shows the marker `7.4.0-rc7-v8-peva+` and `aarch64`.
+- `/proc/version` shows the build date and the cross-compiler, `aarch64-linux-gnu-gcc 13.3.0`.
+- `/proc/cmdline` shows the bootargs: `console=ttyAMA0 rdinit=/init`.
+- `/bin/sh: can't access tty; job control turned off` is expected here: the serial console is not a full terminal, so job control is off. The shell still runs.
+- The full log is in `03-kernel/qemu-boot.log` (190 lines). It contains no panic, Oops or BUG lines.
+
+**Deviations from the homework text:**
+- No `root=`: the initramfs is the root filesystem, so the command line has no root device.
+- The QEMU route, not the Pi: checkpoints 1–4 and 6 apply; the Pi-specific DTB and SD card deployment (checkpoint 5) are covered by Steps 6–8 on the Pi route.
+- The lecture used QEMU 11; this image has QEMU 8.2.2. The same `virt` machine works.
+
 ## Open issue
 
-1. **The serial console is not reachable.** Output on the header pins comes from the mini-UART (`fe215040`), so Bluetooth still holds the PL011 (`fe201000`). Attempts A, B, C and E show the PL011 (`ttyAMA0`) is silent.
+1. **The serial console is not reachable.** Output on the header pins comes from the mini-UART (`fe215040`), so the header pins are on the mini-UART. The PL011 (`fe201000`) is not reaching the pins, even though the device tree says it should (see item 3). Attempts A, B, C and E show the PL011 (`ttyAMA0`) is silent.
 2. **The mini-UART console fails to register.** The kernel's `bcm2835-aux-uart` driver returns `-EINVAL`, so `ttyS0` never gets a shell. The cause is not known yet. Possible causes to check: the clock for the aux UART, or the device tree node for it.
-3. **`disable-bt` is not confirmed to be active.** On the host, applying `disable-bt.dtbo` to the kernel DTB moves `serial0` from the mini-UART to the PL011. On the board, the firmware device tree was used in attempt B and the PL011 stayed silent, so I have not confirmed which tree the board actually uses.
+3. **`disable-bt` is only partly active in the firmware device tree, and the PL011 is still silent.** On the board, `fdt print /aliases` on the firmware tree (`fdt_addr`) shows `serial0 = "/soc/serial@7e201000"` (PL011) and `serial1 = "/soc/serial@7e215040"` (mini-UART). The card's `config.txt` contains `dtoverlay=disable-bt`. Even so, the PL011 printed nothing (attempts B and C), while the mini-UART printed (attempt D). So the device tree is not the blocker. Likely causes to check next: the PL011 clock or baud setup, and whether the pins are muxed to the PL011.
+
+**Overlay applied in U-Boot to our kernel DTB:** `fdt print /soc/serial@7e201000/bluetooth` shows `status = "disabled"`. So `disable-bt` works on our tree. Attempt E used this tree and the PL011 was still silent, so the device tree is not the cause. Hypothesis: GPIO14/15 are still on the mini-UART function, because pinctrl only runs when the PL011 driver probes, and earlycon does not probe. To test: read GPFSEL1 (`0xfe200004`) in U-Boot and set GPIO14/15 to ALT0 by hand before booting with `earlycon=pl011`.
+
+**Test result:** `md.l 0xfe200004` read `0x00012000`, meaning GPIO14 and GPIO15 are both ALT5 (mini-UART). Then `mw.l 0xfe200004 0x00024000` (both pins to ALT0, the PL011) followed by `booti` with `earlycon=pl011,0xfe201000` printed nothing after the `booti` line. So the PL011 did not reach the pins. U-Boot's console is also lost after the switch, so the register could not be read back. Remaining causes, not yet checked: the PL011 clock is not running (the `uartclk` from firmware clock `0x13` is gated), the baud rate is wrong (`skip-init` means the kernel does not set it), or the pinmux write did not take effect. Next check: power-cycle and test the clock, for example `md.l` on the clock manager register, before writing the pinmux.
+
+**Firmware tree, PL011 node (`fdt print /soc/serial@7e201000`):** `status = "okay"`, `pinctrl-0` set, `clocks` set, `skip-init` set (the kernel will not reinitialise the UART). The `bluetooth` child node is under the PL011 and has **no `status` property** (so it is enabled), with `compatible = "brcm,bcm43438-bt"`. In a tree where `disable-bt` worked, that node should be `status = "disabled"`. So Bluetooth is probably still enabled in this tree, even though `serial0` already points to the PL011. (The path `/soc/bluetooth` does not exist; the node is `/soc/serial@7e201000/bluetooth`.)
 
 The lecture (Lecture 3, about 00:55 and 01:25 in the transcript) shows the same symptom: the kernel runs but the serial port is silent, and the fix involved the Bluetooth overlay, an explicit serial port name and saving the U-Boot environment.
 
 ## Still to do
 
-- Fix the console so the board reaches a shell.
-- Capture `uname -a`, `/proc/version` and `/proc/cmdline` from the board into `03-kernel/board-output.txt`.
-- Finish the serial log and check the sha256 of `Image`.
+- Pi route: fix the console so the board reaches a shell, then capture `uname -a`, `/proc/version` and `/proc/cmdline` from the board into `03-kernel/board-output.txt`.
+- Pi route: finish the serial log.
+- Optional: the modules homework and the Pi-side DTB deployment notes.
 - Answer the checkpoint questions (tree choice, config check, cross-compile variables, artifacts, FAT partition, modules target) in this file.
